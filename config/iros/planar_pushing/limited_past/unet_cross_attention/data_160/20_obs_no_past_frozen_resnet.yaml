@@ -46,7 +46,7 @@ logging:
   group: null
   id: null
   mode: online
-  name: cross_attention_cl_20_frozen_resnet_init_no_past_data_160
+  name: cross_attention_cl_20_no_past_frozen_resnet_data_160
   project: iros_t_pushing_data_scaling
   resume: true
   tags:
@@ -118,13 +118,12 @@ policy:
   obs_as_global_cond: true
   obs_encoder_group_norm: true
   use_target_cond: true
+  n_past_action_steps: 1
   target_dim: 3
   shape_meta: ${shape_meta}
   pretrained_encoder: false
-  # TODO: fill in the path to your extracted obs_encoder .pth (use *_ema.pth for the EMA-smoothed weights)
-  initialize_obs_encoder: data/pretrained_models/pp_2obs_data_160_no_past_obs_encoder_ema.pth
+  initialize_obs_encoder: data/pretrained_models/pp_5obs_data_160_no_past_obs_encoder_ema.pth
   freeze_self_trained_obs_encoder: true
-  n_past_action_steps: 1
 task:
   dataset:
     _target_: diffusion_policy.dataset.planar_pushing_attention_dataset.PlanarPushingAttentionDataset
@@ -165,7 +164,7 @@ training:
   log_val_mse: true
   eval_mse_DDPM: true
   eval_mse_DDIM: true
-  total_train_steps: 200000
+  total_train_steps: 150000
 # val_dataloader smaller than train_dataloader
 # since some datasets are very small
 val_dataloader:
