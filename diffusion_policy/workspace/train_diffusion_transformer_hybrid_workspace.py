@@ -351,17 +351,24 @@ class TrainDiffusionTransformerHybridWorkspace(BaseWorkspace):
                             val_obs_dict = {key: val_batch[key] for key in val_batch.keys() if key != 'action'}
                             val_gt_action = val_sampling_batch['action']
 
-                            if cfg.training.eval_mse_DDPM: 
+                            if cfg.training.eval_mse_DDPM:
                                 result = policy.predict_action(val_obs_dict, use_DDIM=False)
                                 pred_action = result['action_pred']
-                                mse = torch.nn.functional.mse_loss(pred_action, val_gt_action)
+                                # For limited-past policies pred_action is the
+                                # trailing slice of the full horizon target;
+                                # for full-past it spans the whole horizon.
+                                # In both cases the last `pred_action.shape[1]`
+                                # actions of val_gt_action are the alignment.
+                                val_action = val_gt_action[:, -pred_action.shape[1]:, :]
+                                mse = torch.nn.functional.mse_loss(pred_action, val_action)
                                 step_log[f'val_ddpm_mse_{dataset_idx}'] = mse.item()
                                 val_ddpm_action_mses.append(mse.item())
-                            
-                            if cfg.training.eval_mse_DDIM: 
+
+                            if cfg.training.eval_mse_DDIM:
                                 result = policy.predict_action(val_obs_dict, use_DDIM=True)
                                 pred_action = result['action_pred']
-                                mse = torch.nn.functional.mse_loss(pred_action, val_gt_action)
+                                val_action = val_gt_action[:, -pred_action.shape[1]:, :]
+                                mse = torch.nn.functional.mse_loss(pred_action, val_action)
                                 step_log[f'val_ddim_mse_{dataset_idx}'] = mse.item()
                                 val_ddim_action_mses.append(mse.item())
                         

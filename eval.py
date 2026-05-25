@@ -17,6 +17,7 @@ import dill
 import wandb
 import json
 import numpy as np
+from omegaconf import OmegaConf
 from diffusion_policy.workspace.base_workspace import BaseWorkspace
 
 
@@ -34,7 +35,11 @@ def _json_default(o):
 @click.option('-o', '--output_dir', required=True)
 @click.option('-d', '--device', default='cuda:0')
 @click.option('-f', '--force', is_flag=True, default=False, help='Overwrite output_dir without prompting')
-def main(checkpoint, output_dir, device, force):
+@click.option('--ptp-samples', 'ptp_samples', type=int, default=1, show_default=True,
+              help='LDP-PTP test-time selection: number of action samples to draw per '
+                   'step; pick the one whose predicted past best matches executed past. '
+                   '1 disables (single deterministic sample, original behavior).')
+def main(checkpoint, output_dir, device, force, ptp_samples):
     if os.path.exists(output_dir):
         if force:
             import shutil
@@ -48,6 +53,16 @@ def main(checkpoint, output_dir, device, force):
     cfg = payload['cfg']
     cfg.task.env_runner.n_test = 200
     cfg.task.env_runner.n_obs_steps = cfg.n_obs_steps
+    # Optional LDP-PTP test-time selection; only takes effect when > 1.
+    if ptp_samples != 1:
+        OmegaConf.update(cfg, "task.env_runner.ptp_n_samples", ptp_samples, force_add=True)
+    # When the policy was trained with a frozen / pretrained obs_encoder, the
+    # cfg points at a `.pth` file that may not exist on the eval machine.
+    # At eval time the encoder weights come from the checkpoint via
+    # `workspace.load_payload`, so skip the file load via this flag. The key
+    # is not always present in the saved cfg, so use OmegaConf.update with
+    # force_add=True to insert it.
+    OmegaConf.update(cfg, "policy.inference_loading", True, force_add=True)
     cls = hydra.utils.get_class(cfg._target_)
     workspace = cls(cfg, output_dir=output_dir)
     workspace: BaseWorkspace

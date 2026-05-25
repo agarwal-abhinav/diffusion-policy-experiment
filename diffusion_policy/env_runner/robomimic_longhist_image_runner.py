@@ -64,9 +64,23 @@ class RobomimicImageRunner(BaseImageRunner):
             past_action=False,
             abs_action=False,
             tqdm_interval_sec=5.0,
-            n_envs=None
+            n_envs=None,
+            ptp_n_samples=1,
+            subsample_frames=1,
         ):
         super().__init__(output_dir)
+        # PTP (Past-Token Prediction) test-time selection: when > 1, sample
+        # `ptp_n_samples` action trajectories per step once enough history is
+        # accumulated, then pick the one whose predicted past actions best
+        # match the actually-executed past actions (lowest MSE in normalized
+        # action space). Default 1 = disabled, original behavior. Requires a
+        # full-past policy (n_past_action_steps=None); asserted in run().
+        self.ptp_n_samples = int(ptp_n_samples)
+        # Subsample-frames test-time conditioning: the env wrapper accumulates
+        # `n_obs_steps * subsample_frames` raw frames, and at each policy step
+        # we keep every K-th to recover `n_obs_steps` tokens spanning K frames
+        # apart. Default 1 = no subsampling, bit-identical to the original.
+        self.subsample_frames = int(subsample_frames)
 
         if n_envs is None:
             n_envs = n_train + n_test
@@ -117,7 +131,7 @@ class RobomimicImageRunner(BaseImageRunner):
                     file_path=None,
                     steps_per_render=steps_per_render
                 ),
-                n_obs_steps=n_obs_steps,
+                n_obs_steps=n_obs_steps * subsample_frames,
                 n_action_steps=n_action_steps,
                 max_episode_steps=max_steps
             )
@@ -153,7 +167,7 @@ class RobomimicImageRunner(BaseImageRunner):
                     file_path=None,
                     steps_per_render=steps_per_render
                 ),
-                n_obs_steps=n_obs_steps,
+                n_obs_steps=n_obs_steps * subsample_frames,
                 n_action_steps=n_action_steps,
                 max_episode_steps=max_steps
             )
@@ -251,7 +265,16 @@ class RobomimicImageRunner(BaseImageRunner):
         device = policy.device
         dtype = policy.dtype
         env = self.env
-        
+
+        use_ptp_selection = self.ptp_n_samples > 1
+        if use_ptp_selection:
+            n_past = getattr(policy, 'n_past_action_steps', None)
+            assert n_past is None, (
+                f"PTP test-time selection (ptp_n_samples={self.ptp_n_samples}) "
+                f"requires a full-past policy (n_past_action_steps=None), got "
+                f"n_past_action_steps={n_past}"
+            )
+
         # plan for rollout
         n_envs = len(self.env_fns)
         n_inits = len(self.env_init_fn_dills)
@@ -284,36 +307,87 @@ class RobomimicImageRunner(BaseImageRunner):
             policy.reset()
 
             env_name = self.env_meta['env_name']
-            pbar = tqdm.tqdm(total=self.max_steps, desc=f"Eval {env_name}Image {chunk_idx+1}/{n_chunks}", 
+            pbar = tqdm.tqdm(total=self.max_steps, desc=f"Eval {env_name}Image {chunk_idx+1}/{n_chunks}",
                 leave=False, mininterval=self.tqdm_interval_sec)
-            
+
+            # PTP test-time selection state (only used when ptp_n_samples > 1).
+            act_hist = collections.deque(maxlen=self.n_obs_steps - 1)
+            ptp_past_len = self.n_obs_steps - 1
+            ptp_argmin_counts = np.zeros(self.ptp_n_samples, dtype=np.int64)
+
             done = False
             while not done:
                 # create obs dict
                 np_obs_dict = dict(obs)
+                # Subsample raw obs frames before policy call: env wrapper
+                # accumulates n_obs_steps*subsample_frames raw frames; we
+                # keep every K-th to recover n_obs_steps tokens. No-op when
+                # subsample_frames=1 (slice [0::1] = full sequence).
+                if self.subsample_frames > 1:
+                    np_obs_dict = {
+                        k: v[:, self.subsample_frames - 1::self.subsample_frames]
+                        for k, v in np_obs_dict.items()
+                    }
                 if self.past_action and (past_action is not None):
                     # TODO: not tested
                     np_obs_dict['past_action'] = past_action[
                         :,-(self.n_obs_steps-1):].astype(np.float32)
-                
+
                 # device transfer
-                obs_dict = dict_apply(np_obs_dict, 
+                obs_dict = dict_apply(np_obs_dict,
                     lambda x: torch.from_numpy(x).to(
                         device=device))
 
-                # run policy (wrap in nested format for consistency)
+                ptp_active = use_ptp_selection and len(act_hist) >= ptp_past_len
+                if ptp_active:
+                    sample_eff = self.ptp_n_samples
+                    obs_dict = dict_apply(
+                        obs_dict,
+                        lambda x: x.repeat((sample_eff,) + (1,) * (x.ndim - 1)),
+                    )
+                else:
+                    sample_eff = 1
+
+                # run policy
                 with torch.no_grad():
                     action_dict = policy.predict_action({'obs': obs_dict})
 
-                # device_transfer
-                np_action_dict = dict_apply(action_dict,
-                    lambda x: x.detach().to('cpu').numpy() if isinstance(x, torch.Tensor) else x)
+                if ptp_active:
+                    def _split(x):
+                        return x.view((sample_eff, x.shape[0] // sample_eff) + x.shape[1:])
+                    sampled_action_pred = _split(action_dict['action_pred'])
+                    sampled_action      = _split(action_dict['action'])
 
-                action = np_action_dict['action']
+                    past_np = np.concatenate(list(act_hist), axis=1)
+                    past_t = torch.as_tensor(past_np, device=device, dtype=sampled_action_pred.dtype)
+                    past_norm = policy.normalizer['action'].normalize(past_t)
+                    pred_past = sampled_action_pred[:, :, :ptp_past_len]
+                    pred_past_norm = policy.normalizer['action'].normalize(pred_past)
+                    mses = torch.nn.functional.mse_loss(
+                        pred_past_norm,
+                        past_norm.unsqueeze(0).expand(pred_past_norm.shape),
+                        reduction='none',
+                    ).mean(dim=list(range(2, pred_past_norm.ndim)))
+                    _, best_idx = torch.min(mses, dim=0)
+                    action = sampled_action[
+                        best_idx, torch.arange(sampled_action.shape[1])
+                    ].detach().cpu().numpy()
+                    ptp_argmin_counts += np.bincount(
+                        best_idx.cpu().numpy(), minlength=self.ptp_n_samples
+                    )
+                else:
+                    np_action_dict = dict_apply(action_dict,
+                        lambda x: x.detach().to('cpu').numpy() if isinstance(x, torch.Tensor) else x)
+                    action = np_action_dict['action']
+
                 if not np.all(np.isfinite(action)):
                     print(action)
                     raise RuntimeError("Nan or Inf action")
-                
+
+                if use_ptp_selection:
+                    for i in range(action.shape[1]):
+                        act_hist.append(action[:, i:i+1])
+
                 # step env
                 env_action = action
                 if self.abs_action:
@@ -326,6 +400,12 @@ class RobomimicImageRunner(BaseImageRunner):
                 # update pbar
                 pbar.update(action.shape[1])
             pbar.close()
+
+            if use_ptp_selection:
+                total = int(ptp_argmin_counts.sum())
+                print(f"[PTP] chunk {chunk_idx+1}/{n_chunks} argmin distribution "
+                      f"(N={self.ptp_n_samples}, scored_steps={total}): "
+                      f"{ptp_argmin_counts.tolist()}")
 
             # collect data for this round
             all_video_paths[this_global_slice] = env.render()[this_local_slice]

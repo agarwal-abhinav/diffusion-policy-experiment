@@ -54,9 +54,16 @@ class DiffusionTransformerHybridImagePolicy(BaseImagePolicy):
             pred_action_steps_only=False,
             inference_loading=False,
             # parameters passed to step
-            # extra parameters 
-            initialize_obs_encoder=None, 
+            # extra parameters
+            initialize_obs_encoder=None,
             freeze_self_trained_obs_encoder=False,
+            # Limited-past prediction (mirrors UNet attention policy). When set
+            # to an int N, the predicted trajectory has length N + (horizon -
+            # n_obs_steps) instead of `horizon`, with the leading N positions
+            # being "past" tokens (the last of which is the action at the
+            # current obs frame) and the remaining tokens being dense future
+            # actions. Default None preserves the original full-horizon path.
+            n_past_action_steps=None,
             **kwargs):
         super().__init__()
 
@@ -209,6 +216,18 @@ class DiffusionTransformerHybridImagePolicy(BaseImagePolicy):
         self.n_obs_steps = n_obs_steps
         self.obs_as_cond = obs_as_cond
         self.pred_action_steps_only = pred_action_steps_only
+        self.n_past_action_steps = n_past_action_steps
+        # n_future is only meaningful when limited-past is active; it mirrors
+        # the UNet attention policy's definition (= horizon - n_obs_steps).
+        self.n_future = horizon - n_obs_steps
+        if n_past_action_steps is not None:
+            assert not pred_action_steps_only, \
+                "n_past_action_steps is not compatible with pred_action_steps_only"
+            self._limited_pred_len = n_past_action_steps + self.n_future
+            self._limited_action_offset = n_obs_steps - n_past_action_steps
+            print(f"DiT limited-past: predicts {self._limited_pred_len} tokens "
+                  f"(past={n_past_action_steps}, future={self.n_future}, "
+                  f"offset_in_horizon={self._limited_action_offset})")
         self.kwargs = kwargs
 
         if num_inference_steps is None:
@@ -274,6 +293,9 @@ class DiffusionTransformerHybridImagePolicy(BaseImagePolicy):
         value = next(iter(nobs.values()))
         B, To = value.shape[:2]
         T = self.horizon
+        if self.n_past_action_steps is not None:
+            # Trajectory length is the limited-past prediction, not full horizon.
+            T = self._limited_pred_len
         Da = self.action_dim
         Do = self.obs_feature_dim
         To = self.n_obs_steps
@@ -323,11 +345,18 @@ class DiffusionTransformerHybridImagePolicy(BaseImagePolicy):
         # get action
         if self.pred_action_steps_only:
             action = action_pred
+        elif self.n_past_action_steps is not None:
+            # Trajectory layout (limited-past): the leading n_past positions
+            # are past, the last being the "current" action. Execution chunk
+            # starts there and runs n_action_steps dense future actions.
+            start = self.n_past_action_steps - 1
+            end = start + self.n_action_steps
+            action = action_pred[:, start:end]
         else:
             start = To - 1
             end = start + self.n_action_steps
             action = action_pred[:,start:end]
-        
+
         result = {
             'action': action,
             'action_pred': action_pred
@@ -370,7 +399,7 @@ class DiffusionTransformerHybridImagePolicy(BaseImagePolicy):
         trajectory = nactions
         if self.obs_as_cond:
             # reshape B, T, ... to B*T
-            this_nobs = dict_apply(nobs, 
+            this_nobs = dict_apply(nobs,
                 lambda x: x[:,:To,...].reshape(-1,*x.shape[2:]))
             nobs_features = self.obs_encoder(this_nobs)
             # reshape back to B, T, Do
@@ -379,6 +408,9 @@ class DiffusionTransformerHybridImagePolicy(BaseImagePolicy):
                 start = To - 1
                 end = start + self.n_action_steps
                 trajectory = nactions[:,start:end]
+            elif self.n_past_action_steps is not None:
+                offset = self._limited_action_offset
+                trajectory = nactions[:, offset:offset + self._limited_pred_len]
         else:
             # reshape B, T, ... to B*T
             this_nobs = dict_apply(nobs, lambda x: x.reshape(-1, *x.shape[2:]))

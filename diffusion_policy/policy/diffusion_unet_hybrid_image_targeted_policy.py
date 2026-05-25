@@ -237,7 +237,12 @@ class DiffusionUnetHybridImageTargetedPolicy(BaseImagePolicy):
         self.kwargs = kwargs
         self.n_past_action_steps = n_past_action_steps
         self.n_future = horizon - n_obs_steps
-        self._unet_alignment = 4
+        # ConditionalUnet1D here has 3 down-sampling stages (factor-of-2 each),
+        # so the sequence length must be a multiple of 8 to round-trip through
+        # the encoder/decoder without channel/length mismatch at the up-decoder
+        # concat. Used by `_pad_to_unet` (training) and `predict_action`'s
+        # ceil rounding of T (inference).
+        self._unet_alignment = 8
 
         if n_past_action_steps is not None:
             prediction_horizon = n_past_action_steps + self.n_future
@@ -259,8 +264,24 @@ class DiffusionUnetHybridImageTargetedPolicy(BaseImagePolicy):
         if project_obs_embedding:
             print("Vision projector params: %e" % sum(p.numel() for p in self.obs_embedding_projector.parameters()))
     
+    # ========= UNet alignment helpers ============
+
+    def _pad_to_unet(self, x):
+        """Pad sequence dim (axis=1) up to a multiple of self._unet_alignment."""
+        T = x.shape[1]
+        rem = T % self._unet_alignment
+        if rem == 0:
+            return x, T
+        pad_len = self._unet_alignment - rem
+        x = F.pad(x, (0, 0, 0, pad_len))
+        return x, T
+
+    def _unpad_from_unet(self, x, orig_len):
+        """Reverse of `_pad_to_unet`. Slices back to `orig_len` along axis=1."""
+        return x[:, :orig_len, :]
+
     # ========= inference  ============
-    def conditional_sample(self, 
+    def conditional_sample(self,
             condition_data, condition_mask,
             local_cond=None, global_cond=None,
             target_cond=None, generator=None,
@@ -394,6 +415,12 @@ class DiffusionUnetHybridImageTargetedPolicy(BaseImagePolicy):
         start = past_in_pred - 1
         end = start + self.n_action_steps
         action = action_pred[:,start:end]
+
+        # Trim UNet-alignment padding so action_pred length matches
+        # `past_in_pred + n_future` (the meaningful trajectory length).
+        if self.n_past_action_steps is not None:
+            valid_len = past_in_pred + self.n_future
+            action_pred = action_pred[:, :valid_len, :]
 
         action_pred_offset = To - past_in_pred
 
@@ -606,11 +633,20 @@ class DiffusionUnetHybridImageTargetedPolicy(BaseImagePolicy):
 
         # apply conditioning
         noisy_trajectory[condition_mask] = cond_data[condition_mask]
-        
-        # Predict the noise residual
-        pred = self.model(noisy_trajectory, timesteps, 
-            local_cond=local_cond, global_cond=global_cond,
-            target_cond=target_cond)
+
+        # Predict the noise residual. Only pad in limited-past mode (sliced
+        # trajectory may not be UNet-aligned, e.g., pred_len=17). Full-past
+        # path is unchanged to preserve byte-identical behavior.
+        if self.n_past_action_steps is not None:
+            noisy_padded, orig_len = self._pad_to_unet(noisy_trajectory)
+            pred = self.model(noisy_padded, timesteps,
+                local_cond=local_cond, global_cond=global_cond,
+                target_cond=target_cond)
+            pred = self._unpad_from_unet(pred, orig_len)
+        else:
+            pred = self.model(noisy_trajectory, timesteps,
+                local_cond=local_cond, global_cond=global_cond,
+                target_cond=target_cond)
 
         pred_type = self.noise_scheduler.config.prediction_type 
         if pred_type == 'epsilon':

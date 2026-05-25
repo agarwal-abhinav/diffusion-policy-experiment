@@ -52,6 +52,10 @@ def main():
                    help="Skip checkpoints whose eval_log.json already exists (default: True)")
     p.add_argument("--no-skip-existing", action="store_false", dest="skip_existing",
                    help="Re-evaluate all checkpoints even if eval_log.json exists")
+    p.add_argument("--ptp-samples", type=int, default=1,
+                   help="Forwarded to eval.py: number of PTP test-time samples per step. "
+                        "1 = disabled (default). When > 1, the per-checkpoint output dir is "
+                        "suffixed with `_ptp{N}` to avoid clobbering baseline eval logs.")
     args = p.parse_args()
 
     base = args.path
@@ -76,6 +80,8 @@ def main():
 
     for i, ckpt in enumerate(ckpts, 1):
         name = checkpoint_name(ckpt)
+        if args.ptp_samples != 1:
+            name = f"{name}_ptp{args.ptp_samples}"
         outdir = out_base / name
         eval_log = outdir / "eval_log.json"
 
@@ -90,6 +96,8 @@ def main():
             "--output_dir", str(outdir),
             "--force",
         ]
+        if args.ptp_samples != 1:
+            cmd.extend(["--ptp-samples", str(args.ptp_samples)])
 
         print(f"[{i}/{len(ckpts)}] Running: {' '.join(cmd)}")
         if args.dry_run:

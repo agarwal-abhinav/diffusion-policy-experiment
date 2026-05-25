@@ -44,9 +44,23 @@ class RobomimicReplayImageDataset(BaseImageDataset):
             use_legacy_normalizer=False,
             use_cache=False,
             seed=42,
-            val_ratio=0.0, 
-            max_train_episodes=None
+            val_ratio=0.0,
+            max_train_episodes=None,
+            subsample_frames=1,
+            subsampling_method='uniform',
         ):
+        # subsample_frames: spacing between obs tokens in raw demo frames.
+        # = 1 keeps every frame (original behavior). With subsample_frames=K,
+        # the sampler grabs n_obs_steps*K raw frames for the obs window and
+        # __getitem__ keeps every K-th, so n_obs_steps tokens span K*n_obs_steps
+        # actual frames of demo. Future actions are always taken from the most
+        # recent (horizon - n_obs_steps) raw frames; past actions are
+        # subsampled to align with past obs.
+        assert subsample_frames >= 1, "subsample_frames must be >= 1"
+        assert subsampling_method == 'uniform', \
+            f"only 'uniform' is supported here, got {subsampling_method!r}"
+        self.subsample_frames = int(subsample_frames)
+        self.subsampling_method = subsampling_method
         rotation_transformer = RotationTransformer(
             from_rep='axis_angle', to_rep=rotation_rep)
 
@@ -105,26 +119,34 @@ class RobomimicReplayImageDataset(BaseImageDataset):
 
         key_first_k = dict()
         if n_obs_steps is not None:
-            # only take first k obs from images
+            # only take first k raw obs frames (k = n_obs_steps * subsample_frames)
             for key in rgb_keys + lowdim_keys:
-                key_first_k[key] = n_obs_steps
+                key_first_k[key] = n_obs_steps * self.subsample_frames
 
         val_mask = get_val_mask(
-            n_episodes=replay_buffer.n_episodes, 
+            n_episodes=replay_buffer.n_episodes,
             val_ratio=val_ratio,
             seed=seed)
         train_mask = ~val_mask
         train_mask = downsample_mask(
-            mask=train_mask, 
-            max_n=max_train_episodes, 
+            mask=train_mask,
+            max_n=max_train_episodes,
             seed=seed)
+        # Sampler returns (horizon - n_obs_steps) future frames plus
+        # n_obs_steps * subsample_frames raw frames for the obs window.
+        # When subsample_frames=1 this reduces to the original `horizon`.
+        sampler_sequence_length = (
+            (horizon - n_obs_steps) + n_obs_steps * self.subsample_frames
+            if n_obs_steps is not None else horizon
+        )
         sampler = SequenceSampler(
-            replay_buffer=replay_buffer, 
-            sequence_length=horizon,
-            pad_before=pad_before, 
+            replay_buffer=replay_buffer,
+            sequence_length=sampler_sequence_length,
+            pad_before=pad_before,
             pad_after=pad_after,
             episode_mask=train_mask,
             key_first_k=key_first_k)
+        self._sampler_sequence_length = sampler_sequence_length
         
         self.replay_buffer = replay_buffer
         self.sampler = sampler
@@ -146,11 +168,12 @@ class RobomimicReplayImageDataset(BaseImageDataset):
         val_set = copy.copy(self)
         val_set.train_mask = self.val_mask
         val_set.sampler = SequenceSampler(
-            replay_buffer=self.replay_buffer, 
-            sequence_length=self.horizon,
-            pad_before=self.pad_before, 
+            replay_buffer=self.replay_buffer,
+            sequence_length=self._sampler_sequence_length,
+            pad_before=self.pad_before,
             pad_after=self.pad_after,
             episode_mask=val_set.train_mask,
+            key_first_k=self.key_first_k,
             )
         # val_set.train_mask = ~self.train_mask
         return val_set
@@ -203,6 +226,7 @@ class RobomimicReplayImageDataset(BaseImageDataset):
     def __getitem__(self, idx: int) -> Dict[str, torch.Tensor]:
         threadpool_limits(1)
         data = self.sampler.sample_sequence(idx)
+        data = self._apply_subsample(data)
 
         # to save RAM, only return first n_obs_steps of OBS
         # since the rest will be discarded anyway.
@@ -228,6 +252,42 @@ class RobomimicReplayImageDataset(BaseImageDataset):
             'action': torch.from_numpy(data['action'].astype(np.float32))
         }
         return torch_data
+
+    def _apply_subsample(self, data):
+        """Reduce sampler output to length `horizon`:
+          - obs keys: take first n_obs_steps*subsample_frames raw frames,
+            then keep every subsample_frames-th frame → n_obs_steps tokens.
+          - action: past = first n_obs_steps*subsample_frames frames
+            subsampled (n_obs_steps actions); future = last (horizon-n_obs_steps)
+            raw frames; concatenate.
+        Handles both layouts produced by the two samplers we use here:
+          flat   ({key: arr, ..., 'action': arr})  from SequenceSampler, and
+          nested ({'obs': {key: arr, ...}, 'action': arr}) from
+          ImprovedDatasetSampler.
+        With subsample_frames=1 this is bit-identical to the un-subsampled
+        path (action length = horizon, obs length = n_obs_steps).
+        """
+        if self.n_obs_steps is None:
+            return data
+        k = self.subsample_frames
+        past_len_raw = self.n_obs_steps * k
+        future_len = self.horizon - self.n_obs_steps
+        obs_container = data['obs'] if isinstance(data.get('obs'), dict) else data
+        for key in list(self.rgb_keys) + list(self.lowdim_keys):
+            if key not in obs_container:
+                continue
+            arr = obs_container[key]
+            past = arr[:past_len_raw]
+            past = past[k - 1::k]
+            obs_container[key] = past
+        act = data['action']
+        if future_len > 0:
+            past_act = act[:past_len_raw][k - 1::k]
+            future_act = act[-future_len:]
+            data['action'] = np.concatenate([past_act, future_act], axis=0)
+        else:
+            data['action'] = act[:past_len_raw][k - 1::k]
+        return data
     
 class RobomimicReplayImageImprovedDataset(RobomimicReplayImageDataset):
     def __init__(self,
@@ -249,6 +309,9 @@ class RobomimicReplayImageImprovedDataset(RobomimicReplayImageDataset):
             training_mode='constant',  # 'constant', 'random', 'random_sprinkle', 'progressive'
             progressive_steps=1,
             random_sprinkle_prob=0.1,
+            # Subsampling parameters (see parent)
+            subsample_frames=1,
+            subsampling_method='uniform',
                  ):
         super().__init__(
             shape_meta=shape_meta,
@@ -263,7 +326,9 @@ class RobomimicReplayImageImprovedDataset(RobomimicReplayImageDataset):
             use_cache=use_cache,
             seed=seed,
             val_ratio=val_ratio,
-            max_train_episodes=max_train_episodes
+            max_train_episodes=max_train_episodes,
+            subsample_frames=subsample_frames,
+            subsampling_method=subsampling_method,
         )
 
         # Variable context config
@@ -278,7 +343,7 @@ class RobomimicReplayImageImprovedDataset(RobomimicReplayImageDataset):
 
         self.sampler = ImprovedDatasetSampler(
             replay_buffer=self.replay_buffer,
-            sequence_length=horizon,
+            sequence_length=self._sampler_sequence_length,
             shape_meta=shape_meta,
             pad_before=pad_before,
             pad_after=pad_after,
@@ -307,7 +372,7 @@ class RobomimicReplayImageImprovedDataset(RobomimicReplayImageDataset):
         val_set = copy.copy(self)
         val_set.sampler = ImprovedDatasetSampler(
             replay_buffer=self.replay_buffer,
-            sequence_length=self.horizon,
+            sequence_length=self._sampler_sequence_length,
             pad_before=self.pad_before,
             pad_after=self.pad_after,
             episode_mask=self.val_mask,
@@ -353,6 +418,7 @@ class RobomimicReplayImageImprovedDataset(RobomimicReplayImageDataset):
 
     def __getitem__(self, idx):
         data = self.sampler.sample_data(idx)
+        data = self._apply_subsample(data)
         torch_data = dict_apply(data, torch.from_numpy)
         num_obs = self._get_obs_steps()
         torch_data['sample_metadata'] = {

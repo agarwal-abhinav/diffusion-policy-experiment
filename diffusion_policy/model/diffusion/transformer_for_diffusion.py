@@ -323,10 +323,16 @@ class TransformerForDiffusion(ModuleAttrMixin):
             ]  # each position maps to a (learnable) vector
             x = self.drop(token_embeddings + position_embeddings)
             # (B,T,n_emb)
+            # Slice causal mask if input is shorter than registered size.
+            # When shapes already match this is a no-op (slicing to the same
+            # size). Needed for limited-past prediction.
+            tgt_mask = self.mask
+            if tgt_mask is not None and tgt_mask.shape[0] != t:
+                tgt_mask = tgt_mask[:t, :t]
             x = self.decoder(
                 tgt=x,
                 memory=memory,
-                tgt_mask=self.mask,
+                tgt_mask=tgt_mask,
                 memory_mask=self.memory_mask
             )
             # (B,T,n_emb)
