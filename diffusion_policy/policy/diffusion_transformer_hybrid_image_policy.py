@@ -258,9 +258,6 @@ class DiffusionTransformerHybridImagePolicy(BaseImagePolicy):
             dtype=condition_data.dtype,
             device=condition_data.device,
             generator=generator)
-    
-        # set step values
-        scheduler.set_timesteps(self.num_inference_steps)
 
         for t in scheduler.timesteps:
             # 1. apply conditioning
