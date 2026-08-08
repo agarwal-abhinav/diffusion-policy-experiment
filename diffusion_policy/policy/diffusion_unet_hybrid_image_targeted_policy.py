@@ -237,12 +237,13 @@ class DiffusionUnetHybridImageTargetedPolicy(BaseImagePolicy):
         self.kwargs = kwargs
         self.n_past_action_steps = n_past_action_steps
         self.n_future = horizon - n_obs_steps
-        # ConditionalUnet1D here has 3 down-sampling stages (factor-of-2 each),
-        # so the sequence length must be a multiple of 8 to round-trip through
-        # the encoder/decoder without channel/length mismatch at the up-decoder
-        # concat. Used by `_pad_to_unet` (training) and `predict_action`'s
-        # ceil rounding of T (inference).
-        self._unet_alignment = 8
+        # ConditionalUnet1D with down_dims=[256,512,1024] has 2 Downsample1d
+        # stages (factor-of-2 each: in_out has 3 pairs, last is Identity), so the
+        # sequence length must be a multiple of 4 to round-trip through the
+        # encoder/decoder without a length mismatch at the up-decoder concat.
+        # Used by `_pad_to_unet` (training) and `predict_action`'s ceil rounding
+        # of T (inference). Matches the attention policy's alignment.
+        self._unet_alignment = 4
 
         if n_past_action_steps is not None:
             prediction_horizon = n_past_action_steps + self.n_future
