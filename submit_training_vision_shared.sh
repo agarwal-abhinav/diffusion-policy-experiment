@@ -1,12 +1,12 @@
 #!/bin/bash
 
-#SBATCH --job-name=mm_train
+#SBATCH --job-name=robomimic_can
 #SBATCH --time=23:59:00 
 #SBATCH --cpus-per-task=24
-#SBATCH --mem=80G 
+#SBATCH --mem=60G 
 #SBATCH --output=submit_training_vision_shared.sh.log-%j
 #SBATCH --account=locomotion 
-#SBATCH --partition=vision-shared-h100
+#SBATCH --partition=vision-shared-a6000
 #SBATCH --qos=shared-if-available
 #SBATCH --gres=gpu:1
 #SBATCH --requeue
@@ -90,9 +90,14 @@ echo "[submit_training.sh] Time: $TIME"
 # CONFIG_NAME=4_obs_no_past.yaml
 # HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/long_context_planar_pushing/data_experiments/limited_past/two_modes/data_48/mode_4_0/4_obs_no_past
 
-CONFIG_DIR=config/iros/hardware_marshmallow/dit_cross_attention
-CONFIG_NAME=40_obs_stride4.yaml
-HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/hardware_marshmallow/dit_cross_attention/40_obs_stride4
+# CONFIG_DIR=config/iros/hardware_marshmallow/dit_cross_attention
+# CONFIG_NAME=40_obs_stride4.yaml
+# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/hardware_marshmallow/dit_cross_attention/40_obs_stride4
+
+CONFIG_DIR=config/iros/robomimic/can/unet_cross_attention/data_50
+CONFIG_NAME=2_obs.yaml
+HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/robomimic/can/unet_cross_attention/data_50/2_obs
+
 
 python train.py --config-dir=$CONFIG_DIR --config-name=$CONFIG_NAME \
 	hydra.run.dir=$HYDRA_RUN_DIR
