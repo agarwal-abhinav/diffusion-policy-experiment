@@ -38,7 +38,7 @@ logging:
   project: iros_robomimic_long_square
   resume: True
   mode: online
-  name: dit_full_attn_obs_20_stride20_no_past_long_square_data_100
+  name: dit_full_attn_obs_20_stride20_npast4_long_square_data_100
   tags: ["${name}", "${task_name}"]
   id: null
   group: null
@@ -115,7 +115,7 @@ policy:
   causal_attn: false
   time_as_cond: true
   obs_as_cond: ${obs_as_cond}
-  n_past_action_steps: 1
+  n_past_action_steps: 4
 task:
   abs_action: true
   dataset:

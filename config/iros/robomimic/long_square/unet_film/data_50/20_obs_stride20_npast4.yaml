@@ -44,7 +44,7 @@ logging:
   group: null
   id: null
   mode: online
-  name: film_obs_20_stride20_no_past_long_square_data_50
+  name: film_obs_20_stride20_npast4_long_square_data_50
   project: iros_robomimic_long_square
   resume: true
   tags:
@@ -123,7 +123,7 @@ policy:
   obs_as_global_cond: true
   obs_encoder_group_norm: true
   use_target_cond: false
-  n_past_action_steps: 1
+  n_past_action_steps: 4
   shape_meta: ${shape_meta}
   pretrained_encoder: false
 task:
