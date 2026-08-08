@@ -1,12 +1,12 @@
 #!/bin/bash
 
-#SBATCH --job-name=rl_train
+#SBATCH --job-name=mm_train
 #SBATCH --time=23:59:00 
 #SBATCH --cpus-per-task=24
-#SBATCH --mem=50G 
+#SBATCH --mem=80G 
 #SBATCH --output=submit_training_vision_shared.sh.log-%j
 #SBATCH --account=locomotion 
-#SBATCH --partition=csail-shared-h200
+#SBATCH --partition=vision-shared-h100
 #SBATCH --qos=shared-if-available
 #SBATCH --gres=gpu:1
 #SBATCH --requeue
@@ -53,62 +53,46 @@ echo "[submit_training.sh] Running training code..."
 echo "[submit_training.sh] Date: $DATE"
 echo "[submit_training.sh] Time: $TIME"
 
-# CONFIG_DIR=config/iros/long_context_planar_pushing/data_experiments/unet_cross_attention/single_mode/data_24/mode_4
-# CONFIG_NAME=60_obs.yaml
-# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/gcs-diffusion/data/outputs/iros/long_context_planar_pushing/data_experiments/unet_cross_attention/single_mode/data_24/mode_4/60_obs
+# CONFIG_DIR=config/iros/robomimic/square/unet_film/data_200
+# CONFIG_NAME=20_obs_matched_params.yaml
+# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/robomimic/square/unet_film/data_200/20_obs_matched_params
+
+# CONFIG_DIR=config/iros/robomimic/lift/unet_cross_attention/data_25
+# CONFIG_NAME=12_obs.yaml
+# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/robomimic/lift/unet_cross_attention/data_25/12_obs
 
 # CONFIG_DIR=config/iros/long_context_planar_pushing/data_experiments/unet_film/two_modes/data_96/mode_4_0
 # CONFIG_NAME=80_obs.yaml
-# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/gcs-diffusion/data/outputs/iros/long_context_planar_pushing/data_experiments/unet_film/two_modes/data_96/mode_4_0/80_obs
+# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/long_context_planar_pushing/data_experiments/unet_film/two_modes/data_96/mode_4_0/80_obs
 
-# CONFIG_DIR=config/iros/long_context_planar_pushing/data_experiments/unet_cross_attention/two_modes/data_96/mode_4_0
-# CONFIG_NAME=72_obs.yaml
-# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/long_context_planar_pushing/data_experiments/unet_cross_attention/two_modes/data_96/mode_4_0/72_obs
+# CONFIG_DIR=config/iros/robomimic/long_square/dit_cross_attention/data_100/
+# CONFIG_NAME=5_obs.yaml
+# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/robomimic/long_square/dit_cross_attention/data_100/5_obs
 
-# CONFIG_DIR=config/iros/long_context_planar_pushing/data_experiments/vit_cross_attention/two_modes/data_48/mode_4_0
-# CONFIG_NAME=80_obs_finetune_vit_a_small_shared_npast16.yaml
-# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/long_context_planar_pushing/data_experiments/vit_cross_attention/two_modes/data_48/mode_4_0/80_obs_finetune_vit_a_small_shared_npast16
+# CONFIG_DIR=config/iros/long_context_grasping/variable_context_ablation/two_modes_diff_center_diff_return/data_12
+# CONFIG_NAME=prog_min8_max24_cur50k.yaml
+# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/long_context_grasping/variable_context_ablation/two_modes_diff_center_diff_return/data_12/prog_min8_max24_cur50k
 
-# CONFIG_DIR=config/iros/long_context_planar_pushing/data_experiments/vit_cross_attention/two_modes/data_48/mode_4_0
-# CONFIG_NAME=80_obs_frozen_vit_b_per_stream_spatial_k64_full.yaml
-# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/long_context_planar_pushing/data_experiments/vit_cross_attention/two_modes/data_48/mode_4_0/80_obs_frozen_vit_b_per_stream_spatial_k64_full
-
-# CONFIG_DIR=config/iros/long_context_planar_pushing/data_experiments/unet_cross_attention/four_modes/data_192/mode_4_0
-# CONFIG_NAME=48_obs.yaml
-# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/gcs-diffusion/data/outputs/iros/long_context_planar_pushing/data_experiments/unet_cross_attention/four_modes/data_192/mode_4_0/48_obs
-
-# CONFIG_DIR=config/iros/long_context_planar_pushing/resnet18_init/unet_cross_attention/two_modes/data_24/mode_4_0
-# CONFIG_NAME=4_obs.yaml
-# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/gcs-diffusion/data/outputs/iros/long_context_planar_pushing/resnet18_init/unet_cross_attention/two_modes/data_24/mode_4_0/4_obs
-
-# CONFIG_DIR=config/iros/long_context_grasping/data_experiments/unet_cross_attention/two_modes_diff_center_diff_return/data_24/
-# CONFIG_NAME=20_obs.yaml
-# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/gcs-diffusion/data/outputs/iros/long_context_grasping/data_experiments/unet_cross_attention/two_modes_diff_center_diff_return/data_24/20_obs
-
-# CONFIG_DIR=config/iros/long_context_planar_pushing/skip_frame_study/unet_cross_attention/two_modes/data_48/recent_plus_72_mode_4_0
-# CONFIG_NAME=3_obs.yaml
-# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/gcs-diffusion/data/outputs/iros/long_context_planar_pushing/skip_frame_study/unet_cross_attention/two_modes/data_48/recent_plus_72_mode_4_0/3_obs
-
-# CONFIG_DIR=config/iros/long_context_planar_pushing/skip_frame_study/unet_cross_attention/two_modes/data_48/constant_then_skip_second_frame_mode_4_0
-# CONFIG_NAME=40_obs.yaml
-# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/gcs-diffusion/data/outputs/iros/long_context_planar_pushing/skip_frame_study/unet_cross_attention/two_modes/data_48/constant_then_skip_second_frame_mode_4_0/40_obs
-
-# CONFIG_DIR=config/iros/long_context_grasping/data_experiments/unet_cross_attention/two_modes_diff_center_diff_return/data_24/
-# CONFIG_NAME=16_obs.yaml
-# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/long_context_grasping/data_experiments/unet_cross_attention/two_modes_diff_center_diff_return/data_24/16_obs
-
-# CONFIG_DIR=config/iros/long_context_planar_pushing/variable_context/two_modes/data_48/mode_4_0
-# CONFIG_NAME=variable_random_sprinkle_resnet_npast16.yaml
-# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/long_context_planar_pushing/variable_context/two_modes/data_48/mode_4_0/variable_random_sprinkle_resnet_npast16
-
-CONFIG_DIR=config/iros/robomimic/lift/unet_cross_attention/data_100
-CONFIG_NAME=16_obs.yaml
-HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/robomimic/lift/unet_cross_attention/data_100/16_obs
+# CONFIG_DIR=config/iros/long_context_grasping/variable_context/two_modes_diff_center_diff_return/data_12/
+# CONFIG_NAME=variable_progressive_resnet_full.yaml
+# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/long_context_grasping/variable_context/two_modes_diff_center_diff_return/data_12/variable_progressive_resnet_full
 
 # CONFIG_DIR=config/iros/robomimic/square/limited_past/unet_cross_attention/data_50
-# CONFIG_NAME=5_obs_no_past.yaml
-# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/robomimic/square/limited_past/unet_cross_attention/data_50/5_obs_no_past
+# CONFIG_NAME=20_obs_no_past_frozen_resnet.yaml
+# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/robomimic/square/limited_past/unet_cross_attention/data_50/20_obs_no_past_frozen_resnet
 
+# CONFIG_DIR=config/iros/long_context_planar_pushing/limited_past/unet_cross_attention/two_modes/data_24/mode_4_0/
+# CONFIG_NAME=80_obs_no_past_frozen_resnet.yaml
+# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/long_context_planar_pushing/limited_past/unet_cross_attention/two_modes/data_24/mode_4_0/80_obs_no_past_frozen_resnet
+
+
+# CONFIG_DIR=config/iros/long_context_planar_pushing/limited_past/unet_cross_attention/two_modes/data_48/mode_4_0
+# CONFIG_NAME=4_obs_no_past.yaml
+# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/long_context_planar_pushing/data_experiments/limited_past/two_modes/data_48/mode_4_0/4_obs_no_past
+
+CONFIG_DIR=config/iros/hardware_marshmallow/dit_cross_attention
+CONFIG_NAME=40_obs_stride4.yaml
+HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/hardware_marshmallow/dit_cross_attention/40_obs_stride4
 
 python train.py --config-dir=$CONFIG_DIR --config-name=$CONFIG_NAME \
 	hydra.run.dir=$HYDRA_RUN_DIR
