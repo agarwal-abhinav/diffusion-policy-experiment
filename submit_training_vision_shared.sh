@@ -1,12 +1,12 @@
 #!/bin/bash
 
-#SBATCH --job-name=robomimic_can
+#SBATCH --job-name=lh_square
 #SBATCH --time=23:59:00 
-#SBATCH --cpus-per-task=24
-#SBATCH --mem=50G 
+#SBATCH --cpus-per-task=22
+#SBATCH --mem=60G 
 #SBATCH --output=submit_training_vision_shared.sh.log-%j
 #SBATCH --account=locomotion 
-#SBATCH --partition=vision-shared-rtx3080
+#SBATCH --partition=vision-shared-h100
 #SBATCH --qos=shared-if-available
 #SBATCH --gres=gpu:1
 #SBATCH --requeue
@@ -94,9 +94,13 @@ echo "[submit_training.sh] Time: $TIME"
 # CONFIG_NAME=40_obs_stride4.yaml
 # HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/hardware_marshmallow/dit_cross_attention/40_obs_stride4
 
-CONFIG_DIR=config/iros/robomimic/can/unet_cross_attention/data_200
-CONFIG_NAME=2_obs.yaml
-HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/robomimic/can/unet_cross_attention/data_200/2_obs
+# CONFIG_DIR=config/iros/robomimic/can/unet_cross_attention/data_200
+# CONFIG_NAME=2_obs.yaml
+# HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/robomimic/can/unet_cross_attention/data_200/2_obs
+
+CONFIG_DIR=config/iros/robomimic/long_square/unet_film/data_100
+CONFIG_NAME=20_obs_stride20.yaml
+HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/robomimic/long_square/unet_film/data_100/20_obs_stride20
 
 
 python train.py --config-dir=$CONFIG_DIR --config-name=$CONFIG_NAME \
