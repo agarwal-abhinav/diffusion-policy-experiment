@@ -118,7 +118,7 @@ policy:
 task:
   abs_action: true
   dataset:
-    _target_: diffusion_policy.dataset.robomimic_replay_image_dataset.RobomimicReplayImageImprovedDataset
+    _target_: diffusion_policy.dataset.robomimic_replay_image_subsample_fast_dataset.RobomimicReplayImageImprovedDataset
     abs_action: true
     dataset_path: data/longhistsquare100/demos.hdf5
     horizon: ${horizon}
