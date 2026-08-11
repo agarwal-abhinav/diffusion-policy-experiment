@@ -88,9 +88,9 @@ echo "[submit_training.sh] Time: $TIME"
 # CONFIG_NAME=variable_random_sprinkle_resnet_npast8.yaml
 # HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/hardware_block/variable_context/variable_random_sprinkle_resnet_npast8
 
-CONFIG_DIR=config/iros/robomimic/long_square/unet_cross_attention/data_100
+CONFIG_DIR=config/iros/robomimic/long_square/dit_cross_attention/data_100
 CONFIG_NAME=20_obs_stride20.yaml
-HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/robomimic/long_square/unet_cross_attention/data_100/20_obs_stride20
+HYDRA_RUN_DIR=/data/locomotion/abhi_ag/workspace/diffusion-policy-experiment/data/outputs/iros/robomimic/long_square/dit_cross_attention/data_100/20_obs_stride20
 
 python train.py --config-dir=$CONFIG_DIR --config-name=$CONFIG_NAME \
 	hydra.run.dir=$HYDRA_RUN_DIR

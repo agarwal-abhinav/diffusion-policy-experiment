@@ -3,10 +3,10 @@
 #SBATCH --job-name=eval_robomimic
 #SBATCH --time=23:59:00 
 #SBATCH --cpus-per-task=26
-#SBATCH --mem=70G 
+#SBATCH --mem=50G 
 #SBATCH --output=submit_eval_robodiff_csail_shared.sh.log-%j
 #SBATCH --account=locomotion 
-#SBATCH --partition=vision-shared-rtx3090
+#SBATCH --partition=vision-shared-v100
 #SBATCH --qos=shared-if-available
 #SBATCH --gres=gpu:1
 #SBATCH --requeue
@@ -50,8 +50,8 @@ echo "[submit_training.sh] Time: $TIME"
 # POLICY_PATH=data/outputs/iros/robomimic/lift/unet_cross_attention/data_25/12_obs
 # OUTPUT_ROOT=data/eval_output/iros/robomimic/lift/unet_cross_attention/data_25/12_obs
 
-POLICY_PATH=data/outputs/iros/robomimic/square/unet_cross_attention/data_100/20_obs
-OUTPUT_ROOT=data/eval_output/iros/robomimic/square/unet_cross_attention/data_100/20_obs_ptp_realign
+POLICY_PATH=data/outputs/iros/robomimic/can/unet_cross_attention/data_50/16_obs
+OUTPUT_ROOT=data/eval_output/iros/robomimic/can/unet_cross_attention/data_50/16_obs
 
 # POLICY_PATH=data/outputs/iros/robomimic/square/variable_context/data_50/variable_random_sprinkle_resnet_npast8/
 # OUTPUT_ROOT=data/eval_output/iros/robomimic/square/variable_context/data_50/variable_random_sprinkle_resnet_npast8/
@@ -59,4 +59,5 @@ OUTPUT_ROOT=data/eval_output/iros/robomimic/square/unet_cross_attention/data_100
 # POLICY_PATH=data/outputs/iros/robomimic/square/limited_past/unet_cross_attention/data_50/20_obs_no_past_frozen_resnet
 # OUTPUT_ROOT=data/eval_output/iros/robomimic/square/limited_past/unet_cross_attention/data_50/20_obs_no_past_frozen_resnet
 
-python run_robomimic_eval.py --path $POLICY_PATH --eval-script eval.py --output-root $OUTPUT_ROOT --ptp-samples 10
+# python run_robomimic_eval.py --path $POLICY_PATH --eval-script eval.py --output-root $OUTPUT_ROOT --ptp-samples 10
+python run_robomimic_eval.py --path $POLICY_PATH --eval-script eval.py --output-root $OUTPUT_ROOT 
