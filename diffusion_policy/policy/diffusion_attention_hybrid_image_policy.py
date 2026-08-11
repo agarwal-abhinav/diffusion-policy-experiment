@@ -791,7 +791,7 @@ class DiffusionAttentionHybridImagePolicy(BaseImagePolicy):
             target_cond=target_cond, temporal_positions=temporal_positions)
         pred = self._unpad_from_unet(pred, orig_len)
 
-        pred_type = self.noise_scheduler.config.prediction_type 
+        pred_type = self.noise_scheduler.config.prediction_type
         if pred_type == 'epsilon':
             target = noise
         elif pred_type == 'sample':
